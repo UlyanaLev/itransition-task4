@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { HmacCommitment } from "../types/game";
 import { verifyCommitment } from "../utils/hmac";
@@ -6,7 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faKey } from "@fortawesome/free-solid-svg-icons";
 
 interface HmacVerifierProps {
-  commitment: HmacCommitment | null;
+  commitment: HmacCommitment;
   revealed: boolean;
 }
 
@@ -15,20 +15,12 @@ const INPUT_CLS =
 
 export function HmacVerifier({ commitment, revealed }: HmacVerifierProps) {
   const { t } = useLanguage();
-  const [form, setForm] = useState({ hmac: "", key: "", move: "" });
-  const [status, setStatus] = useState<"idle" | "valid" | "invalid">("idle");
-
-  useEffect(() => {
-    setStatus("idle");
-    if (!commitment) return;
-    setForm({
-      hmac: commitment.hmacHex,
-      key: revealed ? commitment.secretKeyHex : "",
-      move: revealed ? commitment.computerMoveName : "",
-    });
-  }, [commitment, revealed]);
-
-  if (!commitment) return null;
+  const [form, setForm] = useState({
+    hmac: commitment.hmacHex,
+    key: revealed ? commitment.secretKeyHex : "",
+    move: revealed ? commitment.computerMoveName : "",
+  });
+  const [status, setStatus] = useState<"idle" | "valid" | "invalid" | "unrevealed">("idle");
 
   const setField = (field: "hmac" | "key" | "move") => (value: string) => {
     setStatus("idle");
@@ -36,6 +28,7 @@ export function HmacVerifier({ commitment, revealed }: HmacVerifierProps) {
   };
 
   async function handleVerify() {
+    if (!revealed) return setStatus("unrevealed");
     const { hmac, key, move } = form;
     if (!hmac.trim() || !key.trim() || !move.trim()) {
       return setStatus("invalid");
@@ -112,7 +105,11 @@ export function HmacVerifier({ commitment, revealed }: HmacVerifierProps) {
           <span
             className={`text-xs font-medium ${status === "valid" ? "text-emerald-400" : "text-rose-400"}`}
           >
-            {status === "valid" ? t("verified") : t("mismatch")}
+            {status === "valid"
+              ? t("verified")
+              : status === "unrevealed"
+                ? t("makeMoveFirst")
+                : t("mismatch")}
           </span>
         )}
       </div>

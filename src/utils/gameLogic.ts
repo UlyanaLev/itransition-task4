@@ -1,16 +1,12 @@
 import type { MoveItem, RoundOutcome } from "../types/game";
-import {
-    adjectives,
-    animals,
-    uniqueNamesGenerator,
-} from "unique-names-generator";
+import { animals, uniqueNamesGenerator } from "unique-names-generator";
 
 const MAX_NAME_GENERATION_ATTEMPTS = 10;
 
 export const DEFAULT_MOVES: MoveItem[] = [
     { id: "rock", name: "Rock" },
-    { id: "paper", name: "Paper" },
     { id: "scissors", name: "Scissors" },
+    { id: "paper", name: "Paper" },
 ];
 
 export function resolveRound(
@@ -48,12 +44,11 @@ export function generateNiceMoveName(existingNames: string[]): string {
         attempt += 1
     ) {
         const candidate = uniqueNamesGenerator({
-            dictionaries: [adjectives, animals],
-            length: 2,
-            separator: " ",
+            dictionaries: [animals],
+            length: 1,
             style: "capital",
         });
-        if (!normalizedExistingNames.has(candidate.trim().toLowerCase())) {
+        if (/^[a-z]+$/i.test(candidate) && !normalizedExistingNames.has(candidate.toLowerCase())) {
             return candidate;
         }
     }
@@ -62,7 +57,7 @@ export function generateNiceMoveName(existingNames: string[]): string {
         fallbackIndex <= existingNames.length + 1;
         fallbackIndex += 1
     ) {
-        const candidate = `Move ${fallbackIndex}`;
+        const candidate = `Move${fallbackIndex}`;
         if (!normalizedExistingNames.has(candidate.toLowerCase())) {
             return candidate;
         }
