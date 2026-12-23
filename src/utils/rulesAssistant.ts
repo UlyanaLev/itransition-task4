@@ -8,6 +8,13 @@ import { resolveRound } from "./gameLogic";
 
 type ListKind = "movesThatBeat" | "movesBeaten";
 
+export const OPENSSL_VERIFICATION_COMMAND =
+  "openssl dgst -sha256 -mac HMAC -macopt hexkey:<secret_key> <(echo -n <move>)";
+
+export function getTerminalAnswer(language: Locale): string {
+  return TRANSLATIONS[language].helpHmacTerminal;
+}
+
 function formatCopy(
   template: string,
   values: Record<string, string> = {},
@@ -70,6 +77,7 @@ export function getRulesAssistantQuickQuestions(
     formatCopy(copy.helpQuickBeats, { move: firstMove }),
     copy.helpQuickStrategy,
     copy.helpQuickHmac,
+    copy.helpQuickTerminal,
   ];
 }
 
@@ -173,6 +181,8 @@ export function answerRulesQuestion(
       extractCapture(beatenMatch, [1, 2]),
       "movesBeaten",
     );
+  if (matchesAny(normalized, [patterns.terminal]))
+    return getTerminalAnswer(language);
   if (matchesAny(normalized, [patterns.hmac])) return copy.helpHmacAnswer;
   if (matchesAny(normalized, [patterns.strategy]))
     return answerStrategy(moves, language);

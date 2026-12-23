@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { MoveItem } from "../types/game";
 import { DEFAULT_MOVES, generateNiceMoveName } from "../utils/gameLogic";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
+import { useMoveDrag } from "./useMoveDrag";
 
 interface SettingsModalProps {
-        isOpen: boolean;
         moves: MoveItem[];
         onClose: () => void;
         onSave: (nextMoves: MoveItem[]) => void;
@@ -16,28 +16,17 @@ const makeId = () =>
         `move-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 export function SettingsModal({
-        isOpen,
         moves,
         onClose,
         onSave,
 }: SettingsModalProps) {
         const { t } = useLanguage();
-        const [draft, setDraft] = useState<MoveItem[]>(moves);
-        const [drag, setDrag] = useState<{
-                from: number | null;
-                over: number | null;
-        }>({ from: null, over: null });
+        const [draft, setDraft] = useState<MoveItem[]>(() =>
+                moves.map((move) => ({ ...move })),
+        );
+        const { drag, startDrag, updateDrag, dropMove, endDrag, getDragOffset } =
+                useMoveDrag(setDraft);
         const [error, setError] = useState<string | null>(null);
-
-        useEffect(() => {
-                if (isOpen) {
-                        setDraft(moves.map((move) => ({ ...move })));
-                        setError(null);
-                        setDrag({ from: null, over: null });
-                }
-        }, [isOpen, moves]);
-
-        if (!isOpen) return null;
 
         const addPair = () => {
                 setError(null);
@@ -66,27 +55,6 @@ export function SettingsModal({
                         );
                         return remainingMoves.length >= 3 ? remainingMoves : previousDraft;
                 });
-        };
-
-        const dropOn = (target: number) => {
-                const sourceIndex = drag.from;
-                if (sourceIndex === null || sourceIndex === target)
-                        return setDrag({ from: null, over: null });
-                setDraft((previousDraft) => {
-                        if (
-                                sourceIndex >= previousDraft.length ||
-                                target >= previousDraft.length
-                        ) {
-                                return previousDraft;
-                        }
-                        const reorderedMoves = [...previousDraft];
-                        const [draggedMove] = reorderedMoves.splice(sourceIndex, 1);
-                        if (!draggedMove) return previousDraft;
-                        const insertionIndex = sourceIndex < target ? target - 1 : target;
-                        reorderedMoves.splice(insertionIndex, 0, draggedMove);
-                        return reorderedMoves;
-                });
-                setDrag({ from: null, over: null });
         };
 
         const save = () => {
@@ -132,26 +100,22 @@ export function SettingsModal({
                                         </button>
                                 </div>
 
-                                <div className="mt-4 max-h-80 space-y-2 overflow-x-hidden overflow-y-auto pr-1">
+                                <div
+                                        className="relative mt-4 max-h-80 space-y-2 overflow-x-hidden overflow-y-auto pr-1"
+                                        onDragOver={updateDrag}
+                                        onDrop={dropMove}
+                                >
                                         {draft.map((move, rowIndex) => (
                                                 <div
                                                         key={move.id}
                                                         draggable
-                                                        onDragStart={() => setDrag({ from: rowIndex, over: null })}
-                                                        onDragOver={(event) => {
-                                                                event.preventDefault();
-                                                                if (drag.over !== rowIndex)
-                                                                        setDrag((currentDrag) => ({
-                                                                                ...currentDrag,
-                                                                                over: rowIndex,
-                                                                        }));
+                                                        onDragStart={(event) => startDrag(event, rowIndex, move.id)}
+                                                        onDragEnd={endDrag}
+                                                        style={{
+                                                                transform: drag ? `translateY(${getDragOffset(rowIndex)}px)` : undefined,
                                                         }}
-                                                        onDrop={() => dropOn(rowIndex)}
-                                                        onDragEnd={() => setDrag({ from: null, over: null })}
-                                                        className={`flex min-w-0 flex-wrap items-center gap-2 rounded-xl border px-3 py-2 sm:flex-nowrap ${
-                                                                drag.over === rowIndex && drag.from !== rowIndex
-                                                                        ? "border-indigo-400 bg-indigo-500/15"
-                                                                        : "border-slate-800 bg-slate-950/70"
+                                                        className={`flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-slate-950/70 px-3 py-2 transition-transform duration-200 ease-out motion-reduce:transition-none sm:flex-nowrap ${
+                                                                drag?.from === rowIndex ? "relative z-10 border-indigo-400" : "border-slate-800"
                                                         }`}
                                                 >
                                                         <span className="shrink-0 cursor-grab text-slate-500">⋮⋮</span>

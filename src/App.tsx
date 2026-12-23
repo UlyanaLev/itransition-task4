@@ -6,47 +6,31 @@ import { MoveGrid } from "./components/MoveGrid";
 import { RoundResult } from "./components/RoundResult";
 import { SettingsModal } from "./components/SettingsModal";
 import { SparkleTrail } from "./components/SparkleTrail";
-import { ThinkingRing } from "./components/ThinkingRing";
 import { useLanguage } from "./i18n/LanguageContext";
 import type { HmacCommitment, MoveItem, RoundOutcome } from "./types/game";
 import { DEFAULT_MOVES, resolveRound } from "./utils/gameLogic";
 import { createCommitment } from "./utils/hmac";
-
-const THINKING_DELAY_MS = 1000;
 
 export function App() {
   const [moves, setMoves] = useState<MoveItem[]>(DEFAULT_MOVES);
   const [commitment, setCommitment] = useState<HmacCommitment | null>(null);
   const [userMove, setUserMove] = useState<MoveItem | null>(null);
   const [outcome, setOutcome] = useState<RoundOutcome | null>(null);
-  const [isThinking, setIsThinking] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const timerRef = useRef<number | null>(null);
   const roundTokenRef = useRef(0);
   const isMountedRef = useRef(false);
   const { locale } = useLanguage();
 
-  const clearThinkingTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setIsThinking(false);
-  }, []);
-
-  const prepareNewCommitment = useCallback(
+  const requestCommitment = useCallback(
     async (activeMoves: MoveItem[]) => {
       roundTokenRef.current += 1;
       const token = roundTokenRef.current;
-      clearThinkingTimer();
-      setUserMove(null);
-      setOutcome(null);
       const nextCommitment = await createCommitment(activeMoves);
       if (!isMountedRef.current || roundTokenRef.current !== token) return;
       setCommitment(nextCommitment);
     },
-    [clearThinkingTimer],
+    [],
   );
 
   useEffect(() => {
@@ -54,42 +38,46 @@ export function App() {
     return () => {
       isMountedRef.current = false;
       roundTokenRef.current += 1;
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
     };
   }, []);
 
   useEffect(() => {
-    void prepareNewCommitment(moves);
-  }, [moves, prepareNewCommitment]);
+    void requestCommitment(moves);
+  }, [moves, requestCommitment]);
 
   useEffect(() => {
     if (!isHelpOpen && !isSettingsOpen) return;
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const mobileViewport = window.matchMedia("(width < 640px)");
+    function updateScrollLock() {
+      document.body.style.overflow =
+        isSettingsOpen || (isHelpOpen && mobileViewport.matches)
+          ? "hidden"
+          : previousOverflow;
+    }
+    updateScrollLock();
+    mobileViewport.addEventListener("change", updateScrollLock);
     return () => {
+      mobileViewport.removeEventListener("change", updateScrollLock);
       document.body.style.overflow = previousOverflow;
     };
   }, [isHelpOpen, isSettingsOpen]);
 
   function handleSelectMove(move: MoveItem) {
-    if (!commitment || outcome || isThinking || moves.length === 0) return;
-    const token = roundTokenRef.current;
+    if (!commitment || outcome || moves.length === 0) return;
     const computerMove =
       moves.find(
         (candidate) => candidate.name === commitment.computerMoveName,
       ) ?? moves[0];
-    clearThinkingTimer();
     setUserMove(move);
-    setIsThinking(true);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      if (roundTokenRef.current !== token) return;
-      setOutcome(resolveRound(moves, move.id, computerMove.id));
-      setIsThinking(false);
-    }, THINKING_DELAY_MS);
+    setOutcome(resolveRound(moves, move.id, computerMove.id));
+  }
+
+  function resetRound() {
+    roundTokenRef.current += 1;
+    setCommitment(null);
+    setUserMove(null);
+    setOutcome(null);
   }
 
   const revealed = outcome !== null;
@@ -111,35 +99,44 @@ export function App() {
           <MoveGrid
             moves={moves}
             selectedMoveId={userMove?.id ?? null}
-            disabled={revealed || isThinking}
+            disabled={!commitment || revealed}
             onSelect={handleSelectMove}
           />
-          {isThinking && <ThinkingRing />}
-          {!isThinking && revealed && userMove && commitment && (
+          {revealed && userMove && commitment && (
             <RoundResult
               outcome={outcome}
               userMoveName={userMove.name}
               computerMoveName={commitment.computerMoveName}
-              onPlayAgain={() => void prepareNewCommitment(moves)}
+              onPlayAgain={() => {
+                resetRound();
+                void requestCommitment(moves);
+              }}
             />
           )}
         </section>
-        <HmacVerifier commitment={commitment} revealed={revealed} />
+        {commitment && (
+          <HmacVerifier
+            key={`${commitment.hmacHex}-${revealed}`}
+            commitment={commitment}
+            revealed={revealed}
+          />
+        )}
         <HelpBot
           key={locale}
           isOpen={isHelpOpen}
           moves={moves}
           onClose={() => setIsHelpOpen(false)}
         />
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          moves={moves}
-          onClose={() => setIsSettingsOpen(false)}
-          onSave={(nextMoves) => {
-            clearThinkingTimer();
-            setMoves(nextMoves);
-          }}
-        />
+        {isSettingsOpen && (
+          <SettingsModal
+            moves={moves}
+            onClose={() => setIsSettingsOpen(false)}
+            onSave={(nextMoves) => {
+              resetRound();
+              setMoves(nextMoves);
+            }}
+          />
+        )}
       </div>
     </main>
   );

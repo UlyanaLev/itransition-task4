@@ -17,7 +17,7 @@ export function MoveGrid({
     const { t } = useLanguage();
     return (
         <div>
-            <h2 className="text-xs font-medium leading-relaxed text-slate-300">
+            <h2 className="text-sm font-medium leading-relaxed text-slate-300">
                 {t("chooseMove")}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
